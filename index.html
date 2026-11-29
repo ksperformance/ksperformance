@@ -402,7 +402,7 @@ else{const a=await BE.get('athletes/'+u.uid);if(a){role='c';athDoc=a;sess={r:'c'
 clearTimeout(tmo);beBusy='';beReady=true;render(true)})}
 /* trener */
 let lastPriv='',saveT=0,codesNow={},privReady=false,athQ=null;
-function ingestAth(L){let ch=false;L.forEach(({id,data:x})=>{const mid=x.mid||id;remoteDone[mid]=x.marks||{};remoteLogs[mid]=x.logs||{};remoteRd[mid]=x.rd||{};remoteRes[mid]=x.res||[];remoteAp[mid]=x.ap||{};{S.board=S.board||{};const bd={};Object.keys(x.ap||{}).forEach(k=>{if(x.ap[k]&&x.ap[k].v!=null)bd[k]=x.ap[k].v});if(JSON.stringify(S.board[mid]||{})!==JSON.stringify(bd)){S.board[mid]=bd;ch=true}}
+function ingestAth(L){let ch=false;L.forEach(({id,data:x})=>{const mid=x.mid||id;remoteDone[mid]=x.marks||{};remoteLogs[mid]=x.logs||{};remoteRd[mid]=x.rd||{};remoteRes[mid]=x.res||[];remoteAp[mid]=x.ap||{};{S.pres=S.pres||{};const pr=(x.res||[]).map(r=>({id:r.id,tid:r.tid,tn:r.tn,v:r.v,d:r.d}));if(JSON.stringify(S.pres[mid]||[])!==JSON.stringify(pr)){if(pr.length)S.pres[mid]=pr;else delete S.pres[mid];ch=true}}{S.board=S.board||{};const bd={};Object.keys(x.ap||{}).forEach(k=>{if(x.ap[k]&&x.ap[k].v!=null)bd[k]=x.ap[k].v});if(JSON.stringify(S.board[mid]||{})!==JSON.stringify(bd)){S.board[mid]=bd;ch=true}}
 let m=mem(mid);if(!m){S.members.push({id:mid,name:x.name||x.email||'Zawodnik',group:grp(x.gid)?x.gid:'',plan:'',notes:'',phone:'',code:'',email:x.email||'',uid:id});ch=true}else if(m.uid!==id||m.email!==x.email){m.uid=id;m.email=x.email||m.email;ch=true}if(m&&m.code&&m.uid){m.code='';ch=true}});if(ch)save()}
 function startTrainer(){let first=true;privReady=false;athQ=null;lastPriv='';S=load();norm();
 unsub.push(BE.sub('app/private',d=>{if(d&&d.data){if(d.data===lastPriv)return;try{S=JSON.parse(d.data);norm();lastPriv=d.data;try{localStorage.setItem(KEY,d.data)}catch(e){}}catch(e){}}const was=privReady;privReady=true;if(!d&&first)pushState();first=false;if(!was){if(athQ)ingestAth(athQ);syncCodes()}softRender()},e=>{dbNote=aerr(e);render(true)}));
@@ -784,7 +784,7 @@ const unitSw=(t,fn)=>tSib(t).length>1?`<div class="csub" style="margin:14px 0 0"
 let remoteRd={},remoteRes={},localRd={},localRes={},demoRd={};
 function resTid(r,al){if(al[r.tid])return al[r.tid];if(r.tn&&!S.tests.some(t=>t.id===r.tid)){const t=S.tests.find(t=>t.n===r.tn);if(t)return t.id}return r.tid}
 function allRes(){const al=S.tAl||{};const fx=r=>{const t=resTid(r,al);return t===r.tid?r:Object.assign({},r,{tid:t})};const out=S.res.filter(r=>!(S.resHidden||[]).includes(r.id)).map(fx);const seen=new Set(out.map(r=>r.id));const add=(r,mid)=>{if(!r||seen.has(r.id)||(S.resHidden||[]).includes(r.id))return;seen.add(r.id);out.push(Object.assign({mid,own:true},fx(r)))};
-Object.entries(remoteRes).forEach(([mid,L])=>(L||[]).forEach(r=>add(r,mid)));if(sess&&sess.r==='c')(localRes[sess.id]||[]).forEach(r=>add(r,sess.id));return out}
+Object.entries(remoteRes).forEach(([mid,L])=>(L||[]).forEach(r=>add(r,mid)));if(sess&&sess.r==='c')Object.entries(S.pres||{}).forEach(([mid,L])=>{if(mid===sess.id)return;(L||[]).forEach(r=>{if(!r||seen.has(r.id)||(S.resHidden||[]).includes(r.id))return;seen.add(r.id);out.push(Object.assign({mid},fx(r)))})});if(sess&&sess.r==='c')(localRes[sess.id]||[]).forEach(r=>add(r,sess.id));return out}
 const myRes=(mid,tid)=>allRes().filter(r=>r.mid===mid&&r.tid===tid).sort((a,b)=>a.d.localeCompare(b.d));
 const bestOf=(t,L)=>L.reduce((b,r)=>!b||(t.b==='min'?r.v<b.v:r.v>b.v)?r:b,null);
 const isTime=t=>t.u==='mm:ss';
@@ -1751,7 +1751,7 @@ $('app').innerHTML=`<nav style="display:block;position:relative;overflow:visible
 (function(){const h=document.querySelector('.w>h1');if(h)h.innerHTML='<img class="hlogo" src="'+LOGO+'" alt="KS Human Performance – Strength &amp; Conditioning">'})();
 render(true);beStart();
 
-const BUILD='20261125122559';
+const BUILD='20261129214851';
 (function(){if(location.protocol!=='https:'||BUILD==='__B__')return;let busy=0;const chk=()=>{if(busy||document.hidden)return;busy=1;fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const BUILD='(\d{8,})'/);const a=document.activeElement;if(m&&m[1]!==BUILD&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))&&!document.querySelector('.pm,.modal,#pm'))location.reload()}).catch(()=>{}).then(()=>{busy=0})};document.addEventListener('visibilitychange',chk);window.addEventListener('focus',chk);setInterval(chk,300000);setTimeout(chk,4000)})();
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
