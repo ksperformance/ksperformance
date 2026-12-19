@@ -489,7 +489,7 @@ const attOf=(sid,d)=>S.att[aKey(sid,d)]||{};
 function sesLabel(s){return s.title||(s.gid&&grp(s.gid)?grp(s.gid).name:'Trening')}
 function stats(mid,from,to){let p=0,n=0,u=0,un=0;occsRange(from,to).forEach(o=>{if(o.c)return;if(!sesMembers(o.x).some(m=>m.id===mid))return;const v=attOf(o.x.id,o.d)[mid];if(v==='p')p++;else if(v==='n')n++;else if(v==='u')u++;else if(o.d<=localDay())un++});const wf=mon(from),z=doneList(mid).filter(x=>x.w>=wf&&x.w<=to).length;return{p,n,u,un,z,pc:pct(p,p+n)}}
 function firstDay(){let f=localDay();S.ses.forEach(s=>{if(s.d<f)f=s.d});return f}
-function periodFrom(){return stP==='all'?firstDay():addDays(localDay(),-(stP-1))}
+function periodFrom(){return stP==='week'?mon(localDay()):stP==='all'?firstDay():addDays(localDay(),-(stP-1))}
 
 /* okno modalne */
 function pmOpen(head,body){let o=$('pmo');if(!o){o=document.createElement('div');o.id='pmo';document.body.appendChild(o)}o.onclick=ev=>{if(ev.target===o)pmClose()};o.innerHTML=`<div class="awb"><div class="awh"><div>${head}</div><button class="xc" aria-label="Zamknij" onclick="pmClose()">✕</button></div><div class="awc">${body}</div></div>`}
@@ -717,13 +717,21 @@ return `<div class="cd"><div class="row calhead"><h2 style="margin:0">Kalendarz 
 return `<div class="cala" style="cursor:pointer" onclick="openOcc('${o.x.id}','${d}')"><div class="calt"><b>${esc(o.x.t||'--:--')}</b> ${o.c?'<s>'+esc(sesLabel(o.x))+'</s> <span class="mu">odwołany</span>':esc(sesLabel(o.x))}</div>${o.c?'':`<div class="mu" style="font-size:13px">${M.length} os.${d<=t0?(mk?` · <span class="calok">${pr}/${M.length} obecnych</span>`:' · <span class="calwarn">obecność do sprawdzenia</span>'):''}</div>`}</div>`}).join('')||'<p class="mu" style="margin:8px 0 0;font-size:13px">Brak treningów</p>'}</div></div>`}).join('')}</div>`}
 
 /* FREKWENCJA */
+function wkScV(){const w=mon(localDay()),slots=[],tot={};let all=0,cnt=0;const rows=S.members.map(m=>{const p=memPlan(m),hp=p&&p.weeks&&p.weeks.length,I=ordItems(m,hp?p:null,hp?planWeekIdx(p,w):0,w).filter(t=>!t.rg&&!t.x);return{m,I}}).filter(r=>r.I.length);
+rows.forEach(r=>r.I.forEach(t=>{const n=scN(t);if(!slots.includes(n))slots.push(n)}));slots.sort((a,b)=>a.localeCompare(b,'pl'));
+const done=(r,n)=>{const t=r.I.find(x=>scN(x)===n);return t?isDoneK(r.m.id,dk(t.pid,t.d.id,w)):null};
+const nm=a=>a.map(r=>esc(r.m.name.split(' ')[0]+(r.m.name.split(' ')[1]?' '+r.m.name.split(' ')[1][0]+'.':''))).join(', ');
+const card=(t,k,n,L)=>`<div style="padding:12px 0;border-bottom:1px solid var(--bd)"><div class="row"><span>${t}</span><b style="font-weight:500;color:var(--ac);font-size:18px">${k}<span class="mu">/${n}</span></b></div>${L.length?`<div class="mu" style="font-size:13px;margin-top:4px">${nm(L)}</div>`:''}</div>`;
+const per=slots.map(n=>{const E=rows.filter(r=>done(r,n)!==null),D=E.filter(r=>done(r,n));return card('Wykonało '+esc(n),D.length,E.length,D)}).join('');
+const mult=slots.length>1?(()=>{const D=rows.filter(r=>r.I.every(t=>isDoneK(r.m.id,dk(t.pid,t.d.id,w))));return card('Wykonało wszystkie S&C ('+slots.map(esc).join(' i ')+')',D.length,rows.length,D)})():'';
+return `<div class="cd" style="margin-top:22px"><h2 style="margin-bottom:2px">Treningi S&C w tym tygodniu</h2><p class="mu" style="margin:0 0 6px">${fd(w)} – ${fd(addDays(w,6))} · bez treningów rugby i indywidualnych</p>${per||'<p class="mu">Brak treningów S&C w planach na ten tydzień.</p>'}${mult}</div>`}
 function statV(){const from=periodFrom(),to=localDay(),R=S.members.map(m=>{let f=freqOf(m,from,to);if(!f.pl){const c=curWeekOf(m);f={pl:c.pl,dn:c.dn,pc:c.pl?Math.round(c.dn/c.pl*100):null}}return{m,f}}).sort((a,b)=>(b.f.pc??-1)-(a.f.pc??-1));
 const tot=R.reduce((a,r)=>({dn:a.dn+r.f.dn,pl:a.pl+r.f.pl}),{dn:0,pl:0}),tp=tot.pl?Math.round(tot.dn/tot.pl*100):null;
 const G=S.groups.map(g=>{const L=R.filter(r=>r.m.group===g.id),dn=L.reduce((a,r)=>a+r.f.dn,0),pl=L.reduce((a,r)=>a+r.f.pl,0);return{g,pc:pl?Math.round(dn/pl*100):null,k:L.length}});
 const bar=v=>`<div class="bar" style="margin:6px 0 0;width:100%"><i style="width:${v||0}%;background:var(--ac)"></i></div>`;
-return `<div class="seg" style="margin:6px 0 4px">${[[7,'7 dni'],[30,'30 dni'],[90,'90 dni'],['all','Całość']].map(x=>`<button class="${stP===x[0]?'on':''}" onclick="stP=${typeof x[0]==='number'?x[0]:"'all'"};render()">${x[1]}</button>`).join('')}</div>
+return `<div class="seg" style="margin:6px 0 4px">${[['week','Ten tydzień'],[7,'7 dni'],[30,'30 dni'],[90,'90 dni'],['all','Całość']].map(x=>`<button class="${stP===x[0]?'on':''}" onclick="stP=${typeof x[0]==='number'?x[0]:"'"+x[0]+"'"};render()">${x[1]}</button>`).join('')}</div>
 <div class="hero"><div class="g"><div><div class="mu">Frekwencja wszystkich</div><div class="big">${tp==null?'—':tp+'<span class="mu">%</span>'}</div><div class="mu">${fd(from)} – ${fd(to)}</div></div><div><div class="mu">Wykonane treningi</div><div class="big">${tot.dn}<span class="mu">/${tot.pl}</span></div><div class="mu">zaplanowanych w planach</div></div></div></div>
-${G.length?`<div class="cd" style="margin-top:22px"><h2>Drużyny</h2>${G.map(x=>`<div style="padding:10px 0;border-bottom:1px solid var(--bd)"><div class="row"><span>${esc(x.g.name)} <span class="mu">· ${x.k} os.</span></span><b style="font-weight:500;color:var(--ac)">${x.pc==null?'—':x.pc+'%'}</b></div>${bar(x.pc)}</div>`).join('')}</div>`:''}
+${stP==='week'?wkScV():''}${G.length?`<div class="cd" style="margin-top:22px"><h2>Drużyny</h2>${G.map(x=>`<div style="padding:10px 0;border-bottom:1px solid var(--bd)"><div class="row"><span>${esc(x.g.name)} <span class="mu">· ${x.k} os.</span></span><b style="font-weight:500;color:var(--ac)">${x.pc==null?'—':x.pc+'%'}</b></div>${bar(x.pc)}</div>`).join('')}</div>`:''}
 <div class="cd"${G.length?'':' style="margin-top:22px"'}><h2>Zawodnicy</h2>${R.map(r=>`<div style="padding:10px 0;border-bottom:1px solid var(--bd);cursor:pointer" onclick="openM('${r.m.id}');mTab='fr'"><div class="row"><span>${esc(r.m.name)}<div class="mu">wykonane ${r.f.dn} z ${r.f.pl} zaplanowanych treningów</div></span><b style="font-weight:500;color:${r.f.pc==null?'var(--mu)':r.f.pc>=80?'var(--ac)':r.f.pc>=50?'var(--tx)':'var(--wr)'}">${r.f.pc==null?'—':r.f.pc+'%'}</b></div>${bar(r.f.pc)}</div>`).join('')||'<p class="mu">Brak zawodników.</p>'}<p class="mu" style="font-size:13px">Frekwencja = treningi z planu oznaczone przez zawodniczkę jako wykonane ÷ zaplanowane w pełnych tygodniach okresu (bez bieżącego tygodnia; dla 7 dni liczony jest bieżący tydzień).</p></div>`+doneFeedV(from,to)}
 const SCHWD=['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'];
 let schEd='';
@@ -1785,7 +1793,7 @@ $('app').innerHTML=`<nav class="snav"><div class="stop"><img class="slogo" src="
 (function(){const h=document.querySelector('.w>h1');if(h)h.innerHTML='<img class="hlogo" src="'+LOGO+'" alt="KS Human Performance – Strength &amp; Conditioning">'})();
 render(true);beStart();
 
-const BUILD='20261219181813';
+const BUILD='20261219181941';
 (function(){if(location.protocol!=='https:'||BUILD==='__B__')return;let busy=0;const chk=()=>{if(busy||document.hidden)return;busy=1;fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const BUILD='(\d{8,})'/);const a=document.activeElement;if(m&&m[1]!==BUILD&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))&&!document.querySelector('.pm,.modal,#pm'))location.reload()}).catch(()=>{}).then(()=>{busy=0})};document.addEventListener('visibilitychange',chk);window.addEventListener('focus',chk);setInterval(chk,300000);setTimeout(chk,4000)})();
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
