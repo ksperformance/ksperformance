@@ -341,11 +341,11 @@ body:not(.pvm) nav{gap:4px 20px}body:not(.pvm) nav button{font-size:15.5px}
 .ptab.pted td.pn{width:283px;min-width:283px;max-width:283px}.ptab.pted td.pn input{width:100%}
 .ptab.pted input{width:46px}.chk input[type=checkbox]{flex:none}.ptab.pted input.wr{width:96px}.ptab.pted input.rest{width:43px}.ptab.pted input.un{width:150px}.ptab td.un{text-align:left;font-size:13px;color:var(--mu);min-width:90px}.ptab.pted td.pl{width:28px}
 .ptab input:focus{outline:2px solid var(--ac);outline-offset:-1px}
-.ptab td.inp{background:rgba(51,124,255,.09)!important}
-.ptab td.inp input{border:1px solid var(--ac);background:#24211a;color:#f3ead6;font-weight:500}
-.ptab td.inp input::placeholder{color:#8d7a52;font-weight:400}
+.ptab td.inp{background:rgba(255,255,255,.04)!important}
+.ptab td.inp input{border:1px solid #5a6270;background:#1b1f26;color:#e6e8ec;font-weight:500}
+.ptab td.inp input::placeholder{color:#7b8290;font-weight:400}
 .ptab td.inp input.auto{border-style:dashed}
-.ptab th.inph{color:var(--ac)}
+.ptab th.inph{color:#aab0bb}
 #athn{border:1px solid var(--ac);background:#1c1a15}
 .wkbar{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;gap:10px;border:1px solid var(--ac);border-radius:16px;padding:10px;margin:4px 0 14px;background:#161618}
 .wkbar.off{border-color:#e0765f;background:#1d1513}.wkbar button{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;font-size:22px}
@@ -1795,7 +1795,7 @@ $('app').innerHTML=`<nav class="snav"><div class="stop"><img class="slogo" src="
 (function(){const h=document.querySelector('.w>h1');if(h)h.innerHTML='<img class="hlogo" src="'+LOGO+'" alt="KS Human Performance – Strength &amp; Conditioning">'})();
 render(true);beStart();
 
-const BUILD='20261219183706';
+const BUILD='20261219184110';
 (function(){if(location.protocol!=='https:'||BUILD==='__B__')return;let busy=0;const chk=()=>{if(busy||document.hidden)return;busy=1;fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const BUILD='(\d{8,})'/);const a=document.activeElement;if(m&&m[1]!==BUILD&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))&&!document.querySelector('.pm,.modal,#pm'))location.reload()}).catch(()=>{}).then(()=>{busy=0})};document.addEventListener('visibilitychange',chk);window.addEventListener('focus',chk);setInterval(chk,300000);setTimeout(chk,4000)})();
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
