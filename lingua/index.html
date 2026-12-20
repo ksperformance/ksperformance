@@ -220,11 +220,11 @@ async function initDesktop(){try{if(!window.claude||!claude.use)return;DESK=awai
 function installCard(){if(instState==='available')return '<div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px"><div style="font-size:30px">💻</div><div style="flex:1"><b>Zainstaluj KS Lingua</b><div class="small mute">Osobna aplikacja na komputerze, z tą samą bazą.</div></div><button class="btn small" data-act="install">Zainstaluj</button></div>';
  if(instState==='installed'&&DESK&&DESK.install&&DESK.install.open)return '<div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px"><div style="font-size:30px">💻</div><div style="flex:1"><b>KS Lingua jest zainstalowana</b></div><button class="btn sec small" data-act="instopen">Otwórz</button></div>';return ''}
 /* ---------- Firebase (własna baza, bez Claude) ---------- */
-const FB_CONFIG={apiKey:"AIzaSyBaAR9fpmYQ6zYoXjZeY3ccpSPMY3dNZLI",authDomain:"ks-team-a8731.firebaseapp.com",projectId:"ks-team-a8731",storageBucket:"ks-team-a8731.firebasestorage.app",messagingSenderId:"547301829786",appId:"1:547301829786:web:a8084e290b7f13b9518323"};
+const FB_CONFIG={apiKey:"AIzaSyCOtXs2m4LgnvNjyJrYkZ6N5twaGw-F5CI",authDomain:"ks-lingua.firebaseapp.com",projectId:"ks-lingua",storageBucket:"ks-lingua.firebasestorage.app",messagingSenderId:"137037844904",appId:"1:137037844904:web:e541d406a00286af844d9d"};
 const FBV='10.12.2';let FB=null,fbUser=null,fbMsg='',fbMail='',fbDenied=false;
-async function fbLoad(){if(FB)return FB;const b='https://www.gstatic.com/firebasejs/'+FBV+'/',A=await import(b+'firebase-app.js'),U=await import(b+'firebase-auth.js'),F=await import(b+'firebase-firestore.js');
+async function fbLoad(){if(FB)return FB;if(!FB_CONFIG.apiKey)throw new Error('no-config');const b='https://www.gstatic.com/firebasejs/'+FBV+'/',A=await import(b+'firebase-app.js'),U=await import(b+'firebase-auth.js'),F=await import(b+'firebase-firestore.js');
  const app=A.initializeApp(FB_CONFIG,'lingua'),auth=U.getAuth(app),db=(()=>{try{return F.initializeFirestore(app,{experimentalAutoDetectLongPolling:true})}catch(e){return F.getFirestore(app)}})();
- FB={A,U,F,auth,db};return FB}
+ FB={A,U,F,auth,db,gp:new U.GoogleAuthProvider()};return FB}
 function fbApi(uid){const{F,db}=FB,col=()=>F.collection(db,'lingua/'+uid+'/docs');
  return{get:async()=>{const q=await F.getDocsFromServer(col());return{metadata:{fromCache:false},docs:q.docs.map(d=>({id:d.id,exists:true,data:()=>JSON.parse(d.data().json)}))}},
   doc:id=>({set:async body=>{await F.setDoc(F.doc(db,'lingua/'+uid+'/docs/'+id),{json:JSON.stringify(body),updatedAt:Date.now()})},delete:async()=>{await F.deleteDoc(F.doc(db,'lingua/'+uid+'/docs/'+id))}})}}
@@ -232,7 +232,7 @@ const FB_RULES="    // KS Lingua – każda osoba czyta i zapisuje tylko swoje d
 async function fbEnter(u){fbUser=u;fbDenied=false;useBackend('fb:'+u.uid,fbApi(u.uid));setSync('loading');
  const t=setTimeout(()=>{if(syncState==='loading')setSync('err')},12000);await pull();clearTimeout(t);if(view==='set')draw()}
 async function startBackend(){
- try{await fbLoad();await new Promise(res=>{let first=true;FB.U.onAuthStateChanged(FB.auth,async u=>{if(u){await fbEnter({uid:u.uid,email:u.email})}else{fbUser=null;if(!first&&DBC&&BK.startsWith('fb:')){DBC=null;syncReady=false;setSync('local')}}if(first){first=false;res()}if(view==='set')draw()})});
+ try{await fbLoad();try{await FB.U.getRedirectResult(FB.auth)}catch(e){}await new Promise(res=>{let first=true;FB.U.onAuthStateChanged(FB.auth,async u=>{if(u){await fbEnter({uid:u.uid,email:u.email})}else{fbUser=null;if(!first&&DBC&&BK.startsWith('fb:')){DBC=null;syncReady=false;setSync('local')}}if(first){first=false;res()}if(view==='set')draw()})});
   if(fbUser)return}catch(e){}
  try{if(!window.claude||!claude.use)return;
  const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db||!user||fbUser)return;
@@ -459,10 +459,9 @@ async function readPhotos(files){const into=ocr&&ocr.into;
  catch(e){const c=e&&e.code;ocr={into,err:c==='not_granted'?'Bez zgody na użycie Claude nie przepiszę zdjęcia. Możesz wpisać słówka ręcznie.':c==='rate_limited'?'Za dużo prób naraz – spróbuj za chwilę.':c==='image_rejected'?'Tego zdjęcia nie da się odczytać – spróbuj innego (JPG lub PNG).':'Nie udało się odczytać zdjęcia. Spróbuj jeszcze raz.'};draw()}}
 function toJpeg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);c.toBlob(b=>{URL.revokeObjectURL(u);b?res(b):rej()},'image/jpeg',.9)};im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
 function syncCard(){
- if(fbUser)return '<div class="card" style="margin-bottom:14px"><b>☁️ Twoja baza (Firebase)</b><div class="small mute" style="margin:4px 0 10px">Zalogowano: '+esc(fbUser.email||'')+'<br>Kursy i postępy synchronizują się między telefonem a komputerem.</div>'+(fbDenied?'<p class="small" style="color:var(--bad);margin-bottom:10px">Baza odmawia zapisu – trzeba jednorazowo dodać regułę (jak niżej).</p><button class="btn sec small" style="margin-bottom:10px" data-act="fbrules">📋 Kopiuj regułę</button>':'')+'<div class="row"><button class="btn sec small" data-act="fbsync">Synchronizuj teraz</button><button class="btn ghost small" data-act="fblogout">Wyloguj</button></div></div>';
- return '<div class="card" style="margin-bottom:14px"><b>☁️ Twoja baza – telefon + komputer</b><div class="small mute" style="margin:4px 0 12px">Zaloguj się tym samym e-mailem i hasłem co w drugiej aplikacji (KS). Wtedy kursy i postępy są takie same na każdym urządzeniu.</div>'+
- '<label class="small" for="fb-mail">E-mail</label><input class="txt" id="fb-mail" type="email" autocomplete="username" value="'+esc(fbMail)+'"><label class="small" for="fb-pass">Hasło</label><input class="txt" id="fb-pass" type="password" autocomplete="current-password">'+
- '<div class="row" style="margin-top:12px"><button class="btn small" data-act="fblogin">Zaloguj</button><button class="btn ghost small" data-act="fbsignup">Nowe konto</button></div>'+
+ if(fbUser)return '<div class="card" style="margin-bottom:14px"><b>☁️ Twoja baza</b><div class="small mute" style="margin:4px 0 10px">Zalogowano: '+esc(fbUser.email||'')+'<br>Kursy i postępy synchronizują się między telefonem a komputerem.</div>'+(fbDenied?'<p class="small" style="color:var(--bad);margin-bottom:10px">Baza odmawia zapisu – sprawdź reguły w Firebase (zakładka Rules).</p><button class="btn sec small" style="margin-bottom:10px" data-act="fbrules">📋 Kopiuj regułę</button>':'')+'<div class="row"><button class="btn sec small" data-act="fbsync">Synchronizuj teraz</button><button class="btn ghost small" data-act="fblogout">Wyloguj</button></div></div>';
+ return '<div class="card" style="margin-bottom:14px"><b>☁️ Twoja baza – telefon + komputer</b><div class="small mute" style="margin:4px 0 12px">Zaloguj się kontem Google. Na każdym urządzeniu tym samym – wtedy kursy i postępy są wszędzie takie same.</div>'+
+ (FB_CONFIG.apiKey?'<button class="btn block" data-act="fbgoogle">Zaloguj przez Google</button>':'<p class="small" style="color:var(--bad)">Baza nie jest jeszcze podłączona w tej wersji aplikacji.</p>')+
  (fbMsg?'<p class="small" style="margin-top:10px;color:var(--bad)">'+esc(fbMsg)+'</p>':'')+'</div>'}
 function vSet(){const s=S.set;const IC=installCard()+syncCard();
  return header()+IC+'<h2 style="margin-top:6px">Ustawienia</h2><div class="card">'+
@@ -599,10 +598,11 @@ async function act(a,b){const d=b?b.dataset:{};const q=SES&&SES.q;
  case'install':try{await DESK.install.request();instState=await DESK.install.state()}catch(e){toast('Nie udało się zainstalować')}draw();break;
  case'instopen':try{await DESK.install.open()}catch(e){}break;
  case'fbrules':try{await navigator.clipboard.writeText(FB_RULES);toast('Skopiowano regułę')}catch(e){prompt('Skopiuj regułę:',FB_RULES)}break;
- case'fblogin':case'fbsignup':{const em=$('#fb-mail').value.trim(),pw=$('#fb-pass').value;fbMail=em;if(!em||pw.length<6){fbMsg='Wpisz e-mail i hasło (min. 6 znaków).';draw();break}
-  fbMsg='';b.disabled=true;
-  try{await fbLoad();if(a==='fbsignup')await FB.U.createUserWithEmailAndPassword(FB.auth,em,pw);else await FB.U.signInWithEmailAndPassword(FB.auth,em,pw);toast('Połączono z bazą')}
-  catch(e){const c=e&&e.code||'';fbMsg=/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)?'Zły e-mail lub hasło. Jeśli to nowe konto, stuknij „Nowe konto”.':/email-already/.test(c)?'To konto już istnieje – stuknij „Zaloguj”.':/weak-password/.test(c)?'Hasło jest za słabe (min. 6 znaków).':/network/.test(c)?'Brak połączenia z internetem.':/too-many/.test(c)?'Za dużo prób – spróbuj za chwilę.':'Nie udało się zalogować ('+(c||e.message)+').';draw()}
+ case'fbgoogle':{fbMsg='';b.disabled=true;
+  try{await fbLoad();await FB.U.signInWithPopup(FB.auth,FB.gp);toast('Połączono z bazą')}
+  catch(e){const c=e&&e.code||'';
+   if(/popup-blocked|operation-not-supported|web-storage-unsupported/.test(c)){try{await FB.U.signInWithRedirect(FB.auth,FB.gp);break}catch(e2){}}
+   fbMsg=/popup-closed|cancelled-popup/.test(c)?'Logowanie przerwane – spróbuj jeszcze raz.':/unauthorized-domain/.test(c)?'Ta strona nie jest dodana do dozwolonych domen w Firebase (Authentication → Settings → Authorized domains).':/network/.test(c)?'Brak połączenia z internetem.':/operation-not-allowed/.test(c)?'Logowanie Google nie jest włączone w Firebase (Authentication → Sign-in method).':'Nie udało się zalogować ('+(c||e.message)+').';draw()}
   break}
  case'fblogout':if(await ask('Wylogować? Dane zostaną w bazie i na tym urządzeniu.','Wyloguj')){try{await FB.U.signOut(FB.auth)}catch(e){}fbUser=null;DBC=null;syncReady=false;setSync('local');draw()}break;
  case'fbsync':await pull();toast(syncState==='ok'?'Zsynchronizowano':'Nie udało się zsynchronizować');draw();break;
