@@ -399,7 +399,7 @@ function vLib(){const all=Object.values(S.items),c=counts();
  '<div class="card" style="padding:6px 16px">'+(list.length?list.slice(0,200).map(i=>'<div class="item"><div class="t"><b>'+esc(i.en)+'</b><span class="pl">'+esc(i.pl)+'</span></div>'+(i.st==='lib'?dots(i.streak||0)+'<span class="small mute">'+(i.bad||0)+'×</span>':'')+sayBtn(i.en)+'</div>').join(''):'<p class="mute center" style="padding:20px">Nic tu nie ma.</p>')+'</div>'}
 function deckStats(d){const it=Object.values(S.items).filter(i=>i.deck===d),done=it.filter(i=>i.st==='done').length;return{n:it.length,done,lib:it.filter(i=>i.st==='lib').length,seen:it.filter(i=>i.st!=='new').length}}
 function importCard(){const has=Object.values(S.decks).some(d=>d.book==='Angielski nie gryzie');return '<h2>Dodaj kurs lub rozdział</h2>'+(has?'':'<div class="card" style="margin-bottom:12px"><b>📘 Angielski nie gryzie</b><div class="small mute" style="margin:2px 0 10px">Gotowy kurs: 13 rozdziałów, 1064 słówka i zwroty.</div><button class="btn block" data-act="builtin">Dodaj ten kurs</button></div>')+'<div class="card"><p class="small mute" style="margin-bottom:10px">Wrzuć książkę do czatu z Claude – dostaniesz gotowy plik kursu. Wybierz go tutaj albo wklej tekst.</p><input type="file" id="fl" style="width:100%"><textarea id="imp" style="margin-top:10px" placeholder="…albo wklej JSON, albo linie: angielski ; polski ; zdanie ; tłumaczenie zdania"></textarea><label for="bk" class="small">Nazwa kursu / książki (dla zwykłych linii)</label><input class="txt" id="bk" placeholder="np. Angielski nie gryzie"><label for="dn" class="small">Nazwa rozdziału (dla zwykłych linii)</label><input class="txt" id="dn" placeholder="np. Rozdz. 1 – Powitania"><button class="btn block" style="margin-top:14px" data-act="import">Dodaj do aplikacji</button><button class="btn sec block" style="margin-top:10px" data-act="sample">Wczytaj przykładowy kurs</button></div>'}
-function vDecks(){const keys=Object.keys(S.decks).filter(k=>S.decks[k].book!==MINE),books=[];keys.forEach(k=>{const b=S.decks[k].book||'Moje talie';if(!books.includes(b))books.push(b)});
+function vDecks(){const keys=Object.keys(S.decks).filter(k=>S.decks[k].book!==MINE).sort((a,b)=>a.localeCompare(b,'pl',{numeric:true})),books=[];keys.forEach(k=>{const b=S.decks[k].book||'Moje talie';if(!books.includes(b))books.push(b)});
  if(!curBook&&books.length===1)curBook=books[0];
  if(curBook&&books.includes(curBook)){const ds=keys.filter(k=>(S.decks[k].book||'Moje talie')===curBook);let tn=0,td=0;ds.forEach(d=>{const x=deckStats(d);tn+=x.n;td+=x.done});
   const fd=focusDecks();
@@ -561,7 +561,10 @@ function vSummary(){const s=SES,rate=s.total?s.ok/s.total:0;
 function draw(){let h;
  if(view==='session')h=vSession();else if(view==='summary')h=vSummary();
  else h=({home:vHome,lib:vLib,decks:vDecks,mine:vMine,set:vSet}[view]||vHome)()+tabbar();
- app.innerHTML=h;scrollTo(0,0);const a=$('#ans');if(a)a.focus({preventScroll:true})}
+ app.innerHTML=h;scrollTo(0,0);const a=$('#ans');if(a)a.focus({preventScroll:true});navSync()}
+let navKey='home|';try{history.replaceState({v:'home',b:null},'')}catch(e){}
+function navSync(){const k=view+'|'+(view==='decks'&&curBook?curBook:'');if(k===navKey)return;navKey=k;try{history.pushState({v:view,b:view==='decks'?curBook:null},'')}catch(e){}}
+window.addEventListener('popstate',e=>{const t=e.state||{v:'home',b:null};let v=t.v||'home';if(v==='session'||v==='summary')v='home';view=v;curBook=v==='decks'?(t.b||null):null;SES=null;if(v!=='mine'&&ocr&&!ocr.rows)ocr=null;navKey=view+'|'+(view==='decks'&&curBook?curBook:'');draw()});
 
 /* ---------- zdarzenia ---------- */
 async function doImport(text,name,bk){
