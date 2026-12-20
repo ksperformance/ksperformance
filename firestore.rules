@@ -31,6 +31,10 @@ service cloud.firestore {
       allow read: if isTrainer() || isAthlete();
       allow write: if isTrainer() || (signedIn() && get(/databases/$(database)/documents/app/public).data.get('rc', []).hasAny([request.auth.uid]));
     }
+    // KS Lingua – każda osoba czyta i zapisuje tylko swoje dane
+    match /lingua/{uid}/docs/{docId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
     // Kody drużyn i kody osobiste
     match /joinCodes/{code} {
       allow get: if signedIn();

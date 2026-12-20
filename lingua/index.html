@@ -193,12 +193,12 @@ async function push(){if(!DBC||!syncReady)return;if(pushing){clearTimeout(pushT)
    else{await DBC.doc(k).delete();delete synced[k]}
    if(gen[k]===g)dirty.delete(k)}
   persistSync();setSync('ok')}
- catch(e){setSync(e&&e.code==='quota_exceeded'?'full':'err')}
+ catch(e){if(BK.startsWith('fb:')&&/permission/i.test((e&&(e.code||e.message))||''))fbDenied=true;setSync(e&&e.code==='quota_exceeded'?'full':'err')}
  pushing=false;if(dirty.size&&syncState==='ok'){clearTimeout(pushT);pushT=setTimeout(push,800)}}
 function mergeMeta(l,r){const days=Object.assign({},r.days||{});Object.entries(l.days||{}).forEach(([k,v])=>{const o=days[k];if(!o||(v.a||0)>(o.a||0))days[k]=v});
  return{xp:Math.max(l.xp||0,r.xp||0),days,set:r.set||l.set,sel:r.sel||l.sel||[]}}
 async function pull(){if(!DBC)return;let snap;
- try{snap=await DBC.get()}catch(e){setSync('err');if(BK.startsWith('sb:')&&/relation|ks_docs|schema cache/i.test(e.message||''))toast('Brakuje tabeli w Supabase – uruchom kod SQL');return}
+ try{snap=await DBC.get()}catch(e){setSync('err');if(BK.startsWith('fb:')&&/permission|insufficient/i.test((e&&(e.code||e.message))||'')){fbDenied=true;toast('Baza odmawia zapisu – otwórz Ustawienia')}return}
  if(snap.metadata&&snap.metadata.fromCache){setSync('err');return}
  const remote={};snap.docs.forEach(d=>{if(d.exists)remote[d.id]=JSON.parse(JSON.stringify(d.data()))});
  const never=!synced,local=docBodies(),out={},nd=new Set(),ns={};
@@ -219,30 +219,24 @@ let instState=null,DESK=null;
 async function initDesktop(){try{if(!window.claude||!claude.use)return;DESK=await claude.use('desktop');if(!DESK||!DESK.install)return;instState=await DESK.install.state();if(view==='home'||view==='set')draw()}catch(e){}}
 function installCard(){if(instState==='available')return '<div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px"><div style="font-size:30px">💻</div><div style="flex:1"><b>Zainstaluj KS Lingua</b><div class="small mute">Osobna aplikacja na komputerze, z tą samą bazą.</div></div><button class="btn small" data-act="install">Zainstaluj</button></div>';
  if(instState==='installed'&&DESK&&DESK.install&&DESK.install.open)return '<div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px"><div style="font-size:30px">💻</div><div style="flex:1"><b>KS Lingua jest zainstalowana</b></div><button class="btn sec small" data-act="instopen">Otwórz</button></div>';return ''}
-/* ---------- Supabase (własna baza, bez Claude) ---------- */
-let SBC=jget(KEY+'-sb',null);
-const sbOn=()=>!!(SBC&&SBC.url&&SBC.key&&SBC.session&&SBC.session.refresh_token);
-const sbSave=()=>jset(KEY+'-sb',SBC);
-function sbUrl(u){u=String(u||'').trim().replace(/\/+$/,'');if(u&&!/^https:\/\//.test(u))u='https://'+u;return u}
-async function sbReq(path,opt){const r=await fetch(SBC.url+path,opt);let j=null;const t=await r.text();try{j=t?JSON.parse(t):null}catch(e){}
- if(!r.ok){const m=(j&&(j.msg||j.message||j.error_description||j.error))||('błąd '+r.status);const e=new Error(m);e.status=r.status;throw e}return j}
-function sbSetSession(j){SBC.session={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Date.now()+((j.expires_in||3600)-60)*1000,user:{id:j.user&&j.user.id,email:j.user&&j.user.email}};sbSave()}
-async function sbAuth(kind,email,password){const h={apikey:SBC.key,'Content-Type':'application/json'};
- const j=await sbReq(kind==='signup'?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',headers:h,body:JSON.stringify({email,password})});
- if(j&&j.access_token){sbSetSession(j);return true}return false}
-async function sbToken(){const s0=SBC.session;if(s0.access_token&&Date.now()<s0.expires_at)return s0.access_token;
- const j=await sbReq('/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SBC.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:s0.refresh_token})});sbSetSession(j);return SBC.session.access_token}
-async function sbH(extra){return Object.assign({apikey:SBC.key,Authorization:'Bearer '+await sbToken(),'Content-Type':'application/json'},extra||{})}
-const sbApi={
- get:async()=>{const rows=await sbReq('/rest/v1/ks_docs?select=id,body',{headers:await sbH()});return{metadata:{fromCache:false},docs:(rows||[]).map(r=>({id:r.id,exists:true,data:()=>r.body}))}},
- doc:id=>({set:async body=>{await sbReq('/rest/v1/ks_docs?on_conflict=user_id,id',{method:'POST',headers:await sbH({Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify({user_id:SBC.session.user.id,id,body,updated_at:new Date().toISOString()})})},
-  delete:async()=>{await sbReq('/rest/v1/ks_docs?id=eq.'+encodeURIComponent(id),{method:'DELETE',headers:await sbH({Prefer:'return=minimal'})})}})};
-const SB_SQL="create table if not exists public.ks_docs (\n  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,\n  id text not null,\n  body jsonb not null,\n  updated_at timestamptz not null default now(),\n  primary key (user_id, id)\n);\nalter table public.ks_docs enable row level security;\ndrop policy if exists \"ks own rows\" on public.ks_docs;\ncreate policy \"ks own rows\" on public.ks_docs for all\n  using (auth.uid() = user_id) with check (auth.uid() = user_id);";
+/* ---------- Firebase (własna baza, bez Claude) ---------- */
+const FB_CONFIG={apiKey:"AIzaSyBaAR9fpmYQ6zYoXjZeY3ccpSPMY3dNZLI",authDomain:"ks-team-a8731.firebaseapp.com",projectId:"ks-team-a8731",storageBucket:"ks-team-a8731.firebasestorage.app",messagingSenderId:"547301829786",appId:"1:547301829786:web:a8084e290b7f13b9518323"};
+const FBV='10.12.2';let FB=null,fbUser=null,fbMsg='',fbMail='',fbDenied=false;
+async function fbLoad(){if(FB)return FB;const b='https://www.gstatic.com/firebasejs/'+FBV+'/',A=await import(b+'firebase-app.js'),U=await import(b+'firebase-auth.js'),F=await import(b+'firebase-firestore.js');
+ const app=A.initializeApp(FB_CONFIG,'lingua'),auth=U.getAuth(app),db=(()=>{try{return F.initializeFirestore(app,{experimentalAutoDetectLongPolling:true})}catch(e){return F.getFirestore(app)}})();
+ FB={A,U,F,auth,db};return FB}
+function fbApi(uid){const{F,db}=FB,col=()=>F.collection(db,'lingua/'+uid+'/docs');
+ return{get:async()=>{const q=await F.getDocsFromServer(col());return{metadata:{fromCache:false},docs:q.docs.map(d=>({id:d.id,exists:true,data:()=>JSON.parse(d.data().json)}))}},
+  doc:id=>({set:async body=>{await F.setDoc(F.doc(db,'lingua/'+uid+'/docs/'+id),{json:JSON.stringify(body),updatedAt:Date.now()})},delete:async()=>{await F.deleteDoc(F.doc(db,'lingua/'+uid+'/docs/'+id))}})}}
+const FB_RULES="    // KS Lingua – każda osoba czyta i zapisuje tylko swoje dane\n    match /lingua/{uid}/docs/{docId} {\n      allow read, write: if request.auth != null && request.auth.uid == uid;\n    }";
+async function fbEnter(u){fbUser=u;fbDenied=false;useBackend('fb:'+u.uid,fbApi(u.uid));setSync('loading');
+ const t=setTimeout(()=>{if(syncState==='loading')setSync('err')},12000);await pull();clearTimeout(t);if(view==='set')draw()}
 async function startBackend(){
- if(sbOn()){useBackend('sb:'+SBC.url+':'+SBC.session.user.id,sbApi);setSync('loading');const t=setTimeout(()=>{if(syncState==='loading')setSync('err')},10000);await pull();clearTimeout(t);return}
+ try{await fbLoad();await new Promise(res=>{let first=true;FB.U.onAuthStateChanged(FB.auth,async u=>{if(u){await fbEnter({uid:u.uid,email:u.email})}else{fbUser=null;if(!first&&DBC&&BK.startsWith('fb:')){DBC=null;syncReady=false;setSync('local')}}if(first){first=false;res()}if(view==='set')draw()})});
+  if(fbUser)return}catch(e){}
  try{if(!window.claude||!claude.use)return;
- const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db||!user)return;
- const id=await user.id();if(!id||sbOn())return;useBackend('claude',db.collection('data/users/'+id));setSync('loading');
+ const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db||!user||fbUser)return;
+ const id=await user.id();if(!id||fbUser)return;useBackend('claude',db.collection('data/users/'+id));setSync('loading');
  const t=setTimeout(()=>{if(syncState==='loading')setSync('err')},10000);await pull();clearTimeout(t)}catch(e){setSync('err')}}
 async function initSync(){try{await startBackend()}catch(e){setSync('err')}}
 window.addEventListener('online',()=>{if(DBC&&syncReady&&dirty.size)push()});
@@ -464,17 +458,12 @@ async function readPhotos(files){const into=ocr&&ocr.into;
   ocr={rows,name:into||('Zeszyt – '+new Date().toLocaleDateString('pl-PL'))};view='mine';draw()}
  catch(e){const c=e&&e.code;ocr={into,err:c==='not_granted'?'Bez zgody na użycie Claude nie przepiszę zdjęcia. Możesz wpisać słówka ręcznie.':c==='rate_limited'?'Za dużo prób naraz – spróbuj za chwilę.':c==='image_rejected'?'Tego zdjęcia nie da się odczytać – spróbuj innego (JPG lub PNG).':'Nie udało się odczytać zdjęcia. Spróbuj jeszcze raz.'};draw()}}
 function toJpeg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);c.toBlob(b=>{URL.revokeObjectURL(u);b?res(b):rej()},'image/jpeg',.9)};im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
-let sbMsg='',sbMail='';
 function syncCard(){
- if(sbOn())return '<div class="card" style="margin-bottom:14px"><b>☁️ Twoja baza (Supabase)</b><div class="small mute" style="margin:4px 0 10px">Zalogowano: '+esc(SBC.session.user.email||'')+'<br>Kursy i postępy synchronizują się między telefonem a komputerem.</div><div class="row"><button class="btn sec small" data-act="sbsync">Synchronizuj teraz</button><button class="btn ghost small" data-act="sblogout">Wyloguj</button></div></div>';
- const has=SBC&&SBC.url&&SBC.key;
- return '<div class="card" style="margin-bottom:14px"><b>☁️ Twoja baza – telefon + komputer</b><div class="small mute" style="margin:4px 0 12px">Połącz aplikację z darmową bazą Supabase, żeby wszystko było zapisane i takie samo na każdym urządzeniu.</div>'+
- (has?'':'<details style="margin-bottom:10px"><summary class="small" style="cursor:pointer;font-weight:700">Jak założyć bazę (jednorazowo, ok. 5 minut)</summary><ol class="small mute" style="margin:8px 0 0 18px;line-height:1.6"><li>Wejdź na supabase.com → Start your project → załóż konto.</li><li>New project → wpisz nazwę (np. ks-lingua) i hasło bazy → Create.</li><li>Po lewej SQL Editor → wklej kod spod przycisku niżej → Run.</li><li>Authentication → Sign In / Providers → Email → wyłącz „Confirm email” (wtedy nie trzeba klikać linku z maila).</li><li>Project Settings → API (Data API): skopiuj Project URL i klucz anon public → wklej poniżej.</li></ol><button class="btn sec small" style="margin-top:10px" data-act="sbsql">📋 Kopiuj kod SQL</button></details>'+
- '<label class="small" for="sb-url">Project URL</label><input class="txt" id="sb-url" placeholder="https://xxxx.supabase.co" value="'+esc((SBC&&SBC.url)||'')+'"><label class="small" for="sb-key">Klucz anon public</label><input class="txt" id="sb-key" placeholder="eyJhbGciOi…" value="'+esc((SBC&&SBC.key)||'')+'">')+
- (has?'<div class="small mute" style="margin-bottom:8px">Baza: '+esc(SBC.url)+' <button class="chip" data-act="sbreset">zmień</button></div>':'')+
- '<label class="small" for="sb-mail">E-mail (login do aplikacji)</label><input class="txt" id="sb-mail" type="email" autocomplete="username" value="'+esc(sbMail)+'"><label class="small" for="sb-pass">Hasło (min. 6 znaków)</label><input class="txt" id="sb-pass" type="password" autocomplete="current-password">'+
- '<div class="row" style="margin-top:12px"><button class="btn small" data-act="sblogin">Zaloguj</button><button class="btn sec small" data-act="sbsignup">Załóż konto</button></div>'+
- (sbMsg?'<p class="small" style="margin-top:10px;color:var(--bad)">'+esc(sbMsg)+'</p>':'')+'</div>'}
+ if(fbUser)return '<div class="card" style="margin-bottom:14px"><b>☁️ Twoja baza (Firebase)</b><div class="small mute" style="margin:4px 0 10px">Zalogowano: '+esc(fbUser.email||'')+'<br>Kursy i postępy synchronizują się między telefonem a komputerem.</div>'+(fbDenied?'<p class="small" style="color:var(--bad);margin-bottom:10px">Baza odmawia zapisu – trzeba jednorazowo dodać regułę (jak niżej).</p><button class="btn sec small" style="margin-bottom:10px" data-act="fbrules">📋 Kopiuj regułę</button>':'')+'<div class="row"><button class="btn sec small" data-act="fbsync">Synchronizuj teraz</button><button class="btn ghost small" data-act="fblogout">Wyloguj</button></div></div>';
+ return '<div class="card" style="margin-bottom:14px"><b>☁️ Twoja baza – telefon + komputer</b><div class="small mute" style="margin:4px 0 12px">Zaloguj się tym samym e-mailem i hasłem co w drugiej aplikacji (KS). Wtedy kursy i postępy są takie same na każdym urządzeniu.</div>'+
+ '<label class="small" for="fb-mail">E-mail</label><input class="txt" id="fb-mail" type="email" autocomplete="username" value="'+esc(fbMail)+'"><label class="small" for="fb-pass">Hasło</label><input class="txt" id="fb-pass" type="password" autocomplete="current-password">'+
+ '<div class="row" style="margin-top:12px"><button class="btn small" data-act="fblogin">Zaloguj</button><button class="btn ghost small" data-act="fbsignup">Nowe konto</button></div>'+
+ (fbMsg?'<p class="small" style="margin-top:10px;color:var(--bad)">'+esc(fbMsg)+'</p>':'')+'</div>'}
 function vSet(){const s=S.set;const IC=installCard()+syncCard();
  return header()+IC+'<h2 style="margin-top:6px">Ustawienia</h2><div class="card">'+
  '<label for="s-len" style="margin-top:0">Słówek w jednej sesji</label><select id="s-len">'+[3,5,10,15].map(v=>'<option '+(s.len==v?'selected':'')+'>'+v+'</option>').join('')+'</select><div class="small mute" style="margin-top:4px">Mniej = łatwiej zacząć. Zawsze możesz dołożyć kolejną sesję.</div>'+
@@ -590,7 +579,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&view==='session'&&SE
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset&&t.dataset.ri!==undefined&&ocr&&ocr.rows){ocr.rows[+t.dataset.ri][t.dataset.f]=t.value;return}
  if(t.id==='mn'&&ocr){ocr.name=t.value;return}
- if(t.id==='sb-mail'){sbMail=t.value;return}
+ if(t.id==='fb-mail'){fbMail=t.value;return}
  if(t.id==='q'){libQ=t.value;const p=t.selectionStart;draw();const n=$('#q');if(n){n.focus();n.setSelectionRange(p,p)}}
  else if(t.id==='s-len'){S.set.len=+t.value;save()}else if(t.id==='s-nw'){S.set.nw=+t.value;save()}else if(t.id==='s-dir'){S.set.dir=t.value;save()}});
 document.addEventListener('change',e=>{if(e.target.id==='ph'&&e.target.files&&e.target.files.length){readPhotos(e.target.files);return}if(e.target.id==='fl'&&e.target.files[0]){const r=new FileReader();r.onload=()=>{$('#imp').value=String(r.result)};r.readAsText(e.target.files[0])}});
@@ -609,19 +598,14 @@ async function act(a,b){const d=b?b.dataset:{};const q=SES&&SES.q;
   if(d.go){S.sel=[name];save();startSession('today','mix')}else draw();break}
  case'install':try{await DESK.install.request();instState=await DESK.install.state()}catch(e){toast('Nie udało się zainstalować')}draw();break;
  case'instopen':try{await DESK.install.open()}catch(e){}break;
- case'sbsql':try{await navigator.clipboard.writeText(SB_SQL);toast('Skopiowano kod SQL')}catch(e){prompt('Skopiuj kod:',SB_SQL)}break;
- case'sbreset':SBC=null;sbSave();sbMsg='';draw();break;
- case'sblogin':case'sbsignup':{if(!(SBC&&SBC.url&&SBC.key)){const u=sbUrl($('#sb-url').value),k=$('#sb-key').value.trim();if(!u||!k){sbMsg='Wklej Project URL i klucz anon.';draw();break}SBC={url:u,key:k}}
-  const em=$('#sb-mail').value.trim(),pw=$('#sb-pass').value;if(!em||pw.length<6){sbMsg='Wpisz e-mail i hasło (min. 6 znaków).';draw();break}
-  b.disabled=true;sbMsg='';
-  try{const ok=await sbAuth(a==='sbsignup'?'signup':'login',em,pw);
-   if(!ok){sbMsg='Konto założone. Potwierdź je linkiem z maila (albo wyłącz „Confirm email” w Supabase) i stuknij Zaloguj.';sbSave();draw();break}
-   sbSave();toast('Połączono z bazą');await startBackend();
-   if(!sbOn()){sbMsg='Nie udało się połączyć.';}draw()}
-  catch(e){sbMsg=/relation|ks_docs|schema cache/i.test(e.message)?'Brakuje tabeli – uruchom kod SQL w Supabase (krok 3).':/Invalid login/i.test(e.message)?'Zły e-mail lub hasło.':/fetch|Failed|NetworkError/i.test(e.message)?'Nie mogę połączyć się z bazą – sprawdź Project URL i internet.':'Błąd: '+e.message;draw()}
+ case'fbrules':try{await navigator.clipboard.writeText(FB_RULES);toast('Skopiowano regułę')}catch(e){prompt('Skopiuj regułę:',FB_RULES)}break;
+ case'fblogin':case'fbsignup':{const em=$('#fb-mail').value.trim(),pw=$('#fb-pass').value;fbMail=em;if(!em||pw.length<6){fbMsg='Wpisz e-mail i hasło (min. 6 znaków).';draw();break}
+  fbMsg='';b.disabled=true;
+  try{await fbLoad();if(a==='fbsignup')await FB.U.createUserWithEmailAndPassword(FB.auth,em,pw);else await FB.U.signInWithEmailAndPassword(FB.auth,em,pw);toast('Połączono z bazą')}
+  catch(e){const c=e&&e.code||'';fbMsg=/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)?'Zły e-mail lub hasło. Jeśli to nowe konto, stuknij „Nowe konto”.':/email-already/.test(c)?'To konto już istnieje – stuknij „Zaloguj”.':/weak-password/.test(c)?'Hasło jest za słabe (min. 6 znaków).':/network/.test(c)?'Brak połączenia z internetem.':/too-many/.test(c)?'Za dużo prób – spróbuj za chwilę.':'Nie udało się zalogować ('+(c||e.message)+').';draw()}
   break}
- case'sblogout':if(await ask('Wylogować? Dane zostaną w bazie i na tym urządzeniu.','Wyloguj')){SBC.session=null;sbSave();DBC=null;syncReady=false;setSync('local');draw()}break;
- case'sbsync':await pull();toast('Zsynchronizowano');draw();break;
+ case'fblogout':if(await ask('Wylogować? Dane zostaną w bazie i na tym urządzeniu.','Wyloguj')){try{await FB.U.signOut(FB.auth)}catch(e){}fbUser=null;DBC=null;syncReady=false;setSync('local');draw()}break;
+ case'fbsync':await pull();toast(syncState==='ok'?'Zsynchronizowano':'Nie udało się zsynchronizować');draw();break;
  case'openbook':curBook=d.b;draw();break;
  case'closebook':curBook=null;draw();break;
  case'studydeck':S.sel=[d.d];save();startSession('today',d.mode||'mix');break;
