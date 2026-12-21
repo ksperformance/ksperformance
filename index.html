@@ -674,10 +674,11 @@ function addPE(i){W().days[i].ex.push({n:'',note:'',sup:false,sets:[{s:'3',r:'10
 function exAuto(n){n=String(n||'').trim();if(!n||S.ex.some(e=>e.n.toLowerCase()===n.toLowerCase()||e.n.toLowerCase()===n.toLowerCase().split(' – ')[0]))return false;S.ex.push({id:uid(),n,c:'Dodane z planów'});return true}
 function setPE(i,j,k,v){if(k==='n'){v=String(v||'').trim();if(exAuto(v))msg='Dodano „'+v+'” do bazy ćwiczeń.'}W().days[i].ex[j][k]=v;render()}
 function rmPE(i,j){const a=W().days[i].ex;a.splice(j,1);if(a[j]&&j===0)a[j].sup=false;render()}
-function setPS(i,j,si,k,v){W().days[i].ex[j].sets[si][k]=v;render()}
+function supSync(i,j){const a=W().days[i].ex;if(!a[j]||a[j].sup)return;for(let k=j+1;k<a.length&&a[k].sup;k++)a[j].sets.forEach((st,si)=>{if(a[k].sets[si])a[k].sets[si].s=st.s})}
+function setPS(i,j,si,k,v){W().days[i].ex[j].sets[si][k]=v;if(k==='s')supSync(i,j);render()}
 function addPS(i,j){const a=W().days[i].ex[j].sets,l=a[a.length-1]||{};a.push({s:l.s||'',r:'',w:'',rpe:'',rr:l.rr||'',rs:l.rs||'',u:''});render()}
 function rmPS(i,j,si){W().days[i].ex[j].sets.splice(si,1);render()}
-function togSup(i,j){const x=W().days[i].ex[j];x.sup=!x.sup;render()}
+function togSup(i,j){const a=W().days[i].ex,x=a[j];x.sup=!x.sup;if(x.sup){let l=j-1;while(l>0&&a[l].sup)l--;supSync(i,l)}render()}
 function mvPE(i,j,dir){const a=W().days[i].ex,k=j+dir;if(k<0||k>=a.length)return;[a[j],a[k]]=[a[k],a[j]];if(a[0])a[0].sup=false;render()}
 function dupP(id){const p=JSON.parse(JSON.stringify(plan(id)));plTeam=plTeamOf(p);p.id=uid();p.n+=' (kopia)';p.weeks.forEach(w=>{w.id=uid();w.days.forEach(d=>d.id=uid())});planNorm(p);plWk=0;S.plans.push(p);plCur=p.id;msg='Plan zduplikowany.';render()}
 function delP(id){return ask('Usunąć plan? Zawodnicy i drużyny z tym planem zostaną bez planu.',()=>{S.plans=S.plans.filter(p=>p.id!==id);S.groups.forEach(g=>{if(g.plan===id)g.plan=''});S.members.forEach(m=>{if(m.plan===id)m.plan=''});S.ses.forEach(s=>{if(s.plan===id){s.plan='';s.pday=''}});plCur=null;render()})}
@@ -1823,7 +1824,7 @@ $('app').innerHTML=`<nav class="snav"><div class="stop"><img class="slogo" src="
 (function(){const h=document.querySelector('.w>h1');if(h)h.innerHTML='<img class="hlogo" src="'+LOGO+'" alt="KS Human Performance – Strength &amp; Conditioning">'})();
 render(true);beStart();
 
-const BUILD='20261221143500';
+const BUILD='20261221143755';
 (function(){if(location.protocol!=='https:'||BUILD==='__B__')return;let busy=0;const chk=()=>{if(busy||document.hidden)return;busy=1;fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/const BUILD='(\d{8,})'/);const a=document.activeElement;if(m&&m[1]!==BUILD&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))&&!document.querySelector('.pm,.modal,#pm'))location.reload()}).catch(()=>{}).then(()=>{busy=0})};document.addEventListener('visibilitychange',chk);window.addEventListener('focus',chk);setInterval(chk,300000);setTimeout(chk,4000)})();
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
